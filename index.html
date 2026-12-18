@@ -1,1 +1,548 @@
-hello :)
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LEGO DUPLO Train Controller</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            display: flex;
+            justify-content: center;
+            padding: 40px 15px;
+        }
+
+        .controller {
+            background: white;
+            width: 320px;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px 8px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            color: white;
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        #connect {
+            background: #ffc107;
+        }
+
+        .forward {
+            background: #28a745;
+        }
+
+        .backward {
+            background: #007bff;
+        }
+
+        .stop {
+            background: #dc3545;
+            width: 100%;
+        }
+
+        .horn {
+            background: #eeaadd;
+        }
+
+        .speed-value {
+            font-size: 28px;
+            font-weight: bold;
+            margin: 10px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .speed-bar {
+            height: 14px;
+            background: #ddd;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 15px 0;
+        }
+
+        .speed-progress {
+            height: 100%;
+            width: 45%;
+            background: #28a745;
+            transition: width 0.2s;
+        }
+
+        .status {
+            margin-top: 20px;
+            color: #555;
+        }
+
+        .color-picker {
+            display: flex;
+            justify-content: center;
+            gap: 14px;
+            margin: 20px 0;
+        }
+
+        .color-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid #ccc;
+            cursor: pointer;
+            padding: 0;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+        .color-icon:hover {
+            transform: scale(1.15);
+        }
+
+        .color-icon.selected {
+            border: 3px solid #222;
+            box-shadow: 0 0 0 3px white, 0 0 0 5px #777;
+            transform: scale(1.1);
+        }
+
+        .white  { background: white; }
+        .green  { background: #28a745; }
+        .orange { background: #ff9800; }
+        .blue   { background: #007bff; }
+    </style>
+</head>
+
+<body>
+
+<div class="controller">
+
+    <h2>🚂 Train Controller</h2>
+
+    <div class="battery-container">
+        <span>Battery level:</span>
+        <strong id="batteryLevel">--%</strong>
+
+    </div>
+
+    <div>Speed level</div>
+
+    <div class="speed-value">
+        <span id="speedValue">45</span>%
+    </div>
+
+    <input
+            type="range"
+            id="speedSlider"
+            min="0"
+            max="100"
+            value="45"
+            step="5"
+    >
+
+    <div class="speed-bar">
+        <div
+                id="speedProgress"
+                class="speed-progress">
+        </div>
+    </div>
+
+    <div class="buttons">
+        <button id="connect" onclick="connectDuploTrain()">
+            🔗 Connect train
+        </button>
+        <button class="forward" onclick="moveForward()">
+            ▲ Forward
+        </button>
+
+        <button class="backward" onclick="moveBackward()">
+            ▼ Backwards
+        </button>
+    </div>
+
+    <button class="stop" onclick="stopTrain()">
+        ■ STOP
+    </button>
+
+    <div class="status">
+        Direction: <strong id="direction">Stopped</strong>
+    </div>
+
+    <div>
+    <p>Select headlight color:</p>
+
+    <div class="color-picker">
+        <button class="color-icon white"
+                aria-label="White"
+                title="White"
+                onclick="setHeadlightColor(this, 0x01, 'White')">
+        </button>
+
+        <button class="color-icon green"
+                aria-label="Green"
+                title="Green"
+                onclick="setHeadlightColor(this, 0x07, 'Green')">
+        </button>
+
+        <button class="color-icon orange"
+                aria-label="Orange"
+                title="Orange"
+                onclick="setHeadlightColor(this, 0x08, 'Orange')">
+        </button>
+
+        <button class="color-icon blue"
+                aria-label="Blue"
+                title="Blue"
+                onclick="setHeadlightColor(this, 0x09, 'Blue')">
+        </button>
+    </div>
+
+    <p id="status">No color selected</p>
+    </div>
+    <button class="horn" onclick="playSound(1)">
+        📢 Play horn
+    </button>
+
+    <button id="voiceButton" onclick="toggleVoiceControl()">
+        🎤 Start voice control
+    </button>
+
+    <p id="voiceStatus">Voice control inactive</p>
+</div>
+
+<script>
+    const LWP3_SERVICE_UUID = '00001623-1212-efde-1623-785feabcd123';
+    const LWP3_CHAR_UUID = '00001624-1212-efde-1623-785feabcd123';
+
+    let duploChar = null;
+
+    let currentDirection = 0;
+    // 0 = stopped
+    // 1 = forward
+    // -1 = backward
+
+    const slider = document.getElementById("speedSlider");
+    const speedValue = document.getElementById("speedValue");
+    const speedProgress = document.getElementById("speedProgress");
+    const directionLabel = document.getElementById("direction");
+
+
+    const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    let recognition = null;
+    let voiceActive = false;
+
+    if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+
+        recognition.lang = 'en-US';
+        recognition.continuous = true;
+        recognition.interimResults = false;
+
+        recognition.onresult = (event) => {
+            const result = event.results[event.results.length - 1];
+            const command = result[0].transcript
+                .toLowerCase()
+                .trim();
+
+            console.log("Voice command:", command);
+
+            if (
+                command.includes("one") ||
+                command.includes("slow")
+            ) {
+                setSpeedLevel(1);
+            }
+            else if (
+                command.includes("two") ||
+                command.includes("medium")
+            ) {
+                setSpeedLevel(2);
+            }
+            else if (
+                command.includes("three") ||
+                command.includes("fast")
+            ) {
+                setSpeedLevel(3);
+            }
+            else if (command.includes("stop")) {
+                stopTrain();
+            }
+        };
+
+        recognition.onerror = (event) => {
+            //I get "Speech recognition error: not-allowed" on mobile version
+            console.log("Speech recognition error:", event.error);
+            document.getElementById("voiceStatus").textContent =
+                "Voice error: " + event.error;
+        };
+
+        recognition.onend = () => {
+            if (voiceActive) {
+                recognition.start();
+            } else {
+                document.getElementById("voiceStatus").textContent =
+                    "Voice control inactive";
+            }
+        };
+    }
+
+    function toggleVoiceControl() {
+        if (!recognition) {
+            alert("Speech recognition is not supported by this browser.");
+            return;
+        }
+
+        if (voiceActive) {
+            voiceActive = false;
+            recognition.stop();
+
+            document.getElementById("voiceButton").textContent =
+                "🎤 Start voice control";
+        } else {
+            voiceActive = true;
+            recognition.start();
+
+            document.getElementById("voiceButton").textContent =
+                "🎤 Stop voice control";
+
+            document.getElementById("voiceStatus").textContent =
+                "Listening...";
+        }
+    }
+
+    function setSpeedLevel(level) {
+        const speedLevels = {
+            1: 15,
+            2: 25,
+            3: 60
+        };
+
+        slider.value = speedLevels[level];
+
+        updateSpeed();
+
+        document.getElementById("voiceStatus").textContent =
+            "Speed set to level " + level +
+            " (" + speedLevels[level] + "%)";
+    }
+
+
+    async function connectDuploTrain() {
+        try {
+            const device = await navigator.bluetooth.requestDevice({
+                filters: [{services: [LWP3_SERVICE_UUID]}],
+                optionalServices: [LWP3_SERVICE_UUID]
+            });
+
+            const server = await device.gatt.connect();
+            const service = await server.getPrimaryService(LWP3_SERVICE_UUID);
+            duploChar = await service.getCharacteristic(LWP3_CHAR_UUID);
+
+            await duploChar.startNotifications();
+
+            duploChar.addEventListener('characteristicvaluechanged', (event) => {
+                const val = new Uint8Array(
+                    event.target.value.buffer,
+                    event.target.value.offset,
+                    event.target.value.byteLength
+                );
+                console.log(
+                    "Hub Feedback:",
+                    Array.from(val)
+                        .map(b => '0x' + b.toString(16).padStart(2, '0'))
+                        .join(' ')
+                );
+                if (
+                    val.length >= 6 &&
+                    val[2] === 0x01 &&
+                    val[3] === 0x06 &&
+                    val[4] === 0x06
+                ) {
+                    const batteryLevel = val[5];
+
+                    console.log(`Battery level: ${batteryLevel}%`);
+                    updateBatteryLevel(batteryLevel);
+                }
+            });
+
+            console.log("Connected to Duplo Train 10428!");
+        } catch (error) {
+            console.error("Bluetooth Connection Failed:", error);
+        }
+    }
+
+    // Helper write function using without-response mode for LWP3
+    async function sendLWP3Command(bytes) {
+        if (!duploChar) return;
+        const cmd = new Uint8Array(bytes);
+        if (duploChar.writeValueWithoutResponse) {
+            await duploChar.writeValueWithoutResponse(cmd);
+        } else {
+            await duploChar.writeValue(cmd);
+        }
+    }
+
+    function updateBatteryLevel(level) {
+        const percentage = Math.max(0, Math.min(100, level));
+
+        document.getElementById('batteryLevel').textContent =
+            percentage + '%';
+
+    }
+
+    async function readBatteryLevel() {
+        await sendLWP3Command([
+            0x05, 0x00,
+            0x01, // Hub Properties
+            0x06, // Battery Voltage
+            0x05  // Request Update
+        ]);
+    }
+
+    // Play Sound on Duplo Train
+    async function playSound(soundId) {
+        /*
+        Bytes	    Meaning
+        0B 00	    Message length + Hub ID
+        81 34	    Port Output Command + Events port
+        11 51 01	Execute immediately, request feedback, mode 1
+        07 01	    Sound opcode 0x0107
+        00 00	    Sound ID 0 = horn
+         */
+        await sendLWP3Command([
+            0x0B, 0x00, 0x81, 0x34,
+            0x11, 0x51, 0x01,
+            0x07, 0x01,
+            0x00, 0x00
+        ]);
+    }
+
+    function setTrainSpeed(power) {
+
+        // Limit power to -100 ... 100
+        power = Math.max(-100, Math.min(100, power));
+
+        // Convert signed power to one byte
+        const powerByte = power & 0xFF;
+
+        sendLWP3Command([
+            0x08, 0x00, 0x81, 0x32,
+            0x11, 0x51, 0x00,
+            powerByte
+        ]);
+    }
+
+    function updateSpeed() {
+
+        const speed = Number(slider.value);
+
+        speedValue.textContent = speed;
+        speedProgress.style.width = speed + "%";
+
+        if (speed <= 20) {
+            speedProgress.style.background = "#28a745";
+        } else if (speed <= 50) {
+            speedProgress.style.background = "#ffc107";
+        } else {
+            speedProgress.style.background = "#dc3545";
+        }
+
+        // Update motor if the train is already moving
+        if (currentDirection !== 0) {
+            setTrainSpeed(currentDirection * speed);
+        }
+    }
+
+    function moveForward() {
+
+        currentDirection = 1;
+        directionLabel.textContent = "Forward";
+
+        setTrainSpeed(Number(slider.value));
+    }
+
+    function moveBackward() {
+
+        currentDirection = -1;
+        directionLabel.textContent = "Backwards";
+
+        setTrainSpeed(-Number(slider.value));
+    }
+
+    function stopTrain() {
+
+        currentDirection = 0;
+        directionLabel.textContent = "Stopped";
+
+        setTrainSpeed(0);
+    }
+
+    slider.addEventListener("input", updateSpeed);
+
+    // Set Headlight color
+    /*
+    Index	Headlight color
+    0x00    Off
+    0x01	White
+    0x07	Green
+    0x08	Orange
+    0x09	Blue
+     */
+    function setHeadlightColor(element, colorIndex, colorName) {
+        /*
+               Bytes	Meaning
+               0B 00	Length and hub ID
+               81	    Port Output Command
+               34	    Events port
+               11	    Execute + request feedback
+               51	    Write Direct Mode Data
+               01	    Mode 1
+               04 01	Opcode 0x0104
+               09 00	Color index 9 (red)
+        */
+        sendLWP3Command([
+            0x0B, 0x00,
+            0x81, 0x34,
+            0x11, 0x51, 0x01,
+            0x04, 0x01,
+            colorIndex, 0x00
+        ]);
+
+        // Update selected icon
+        document.querySelectorAll(".color-icon")
+            .forEach(icon => icon.classList.remove("selected"));
+
+        element.classList.add("selected");
+
+        document.getElementById("status").textContent =
+            "Headlight color: " + colorName;
+    }
+
+</script>
+
+</body>
+</html>
+
