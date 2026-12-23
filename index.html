@@ -287,8 +287,21 @@
             ) {
                 setSpeedLevel(3);
             }
+            else if (command.includes("start") ||
+                command.includes("go forward")) {
+                moveForward();
+            }
+            else if (command.includes("go backward")) {
+                moveBackward();
+            }
             else if (command.includes("stop")) {
                 stopTrain();
+            }
+            else if (command.includes("hello") ||
+                command.includes("hi") ||
+                command.includes("hello train") ||
+                command.includes("hi train")) {
+                playSound(1);
             }
         };
 
